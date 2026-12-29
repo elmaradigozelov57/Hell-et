@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Həll Et Rəhbər</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:30rem;margin:auto;padding:1rem;background:#eef4f2;color:#12302b}h1{color:#0f8a4b}input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:.6rem;margin:.25rem 0;border:1px solid #cbdcd7;border-radius:.6rem;background:#fff;color:#12302b}button{background:#0f8a4b;color:#fff}.item{background:#fff;border-radius:.6rem;padding:.8rem;margin:.6rem 0;overflow-wrap:anywhere}</style></head><body>
+<h1>Rəhbər paneli</h1>
+<form id="login"><input id="mail" type="email" required placeholder="E-poçt"><input id="pass" type="password" required placeholder="Şifrə"><button>Daxil ol</button></form>
+<p id="msg"></p>
+<div id="panel" hidden><button id="out">Çıxış</button><h2>Köməkçilər</h2><div id="workers"></div><h2>Sifarişçilər</h2><div id="customers"></div></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+const config={apiKey:"AIzaSyDvf_BFDdNQPPzbBYcKrEPbYNTDsGfRZaU",authDomain:"hell-et.firebaseapp.com",projectId:"hell-et",storageBucket:"hell-et.firebasestorage.app",messagingSenderId:"867886275613",appId:"1:867886275613:web:fbe2e8418308e4dc55baf4"};
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+const list=v=>Array.isArray(v)?v.join(", "):"";
+import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import {getFirestore,collection,doc,updateDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const app=initializeApp(config,"admin"),auth=getAuth(app),db=getFirestore(app);
+const fail=e=>$("msg").textContent="Xəta: "+(e.code||e.message);
+let stops=[],data={};
+$("login").onsubmit=e=>{e.preventDefault();$("msg").textContent="";signInWithEmailAndPassword(auth,$("mail").value,$("pass").value).catch(fail)};
+$("out").onclick=()=>signOut(auth);
+onAuthStateChanged(auth,u=>{
+stops.forEach(s=>s());stops=[];
+$("login").hidden=!!u;$("panel").hidden=!u;
+$("workers").innerHTML=$("customers").innerHTML="";
+if(!u)return;
+for(const col of ["workers","customers"])stops.push(onSnapshot(collection(db,col),q=>{
+$(col).innerHTML=q.docs.map(s=>{const d=s.data();data[col+s.id]=d;
+const b=(k,t)=>`<button data-c="${col}" data-i="${esc(s.id)}" data-k="${k}">${t}</button>`;
+return `<div class="item"><b>${esc(d.name)}</b><br>${esc(d.phone)}<br>${esc(d.zone)}`+
+(col==="workers"?`<br>${esc(list(d.cats))} ${esc(list(d.subs))}<br>Müsahibə: ${d.met?"keçib":esc(d.meet)}<br>${d.ok?"Təsdiqlənib":"Gözləyir"}${d.ok?b("ok","Təsdiqi ləğv et"):d.met?b("ok","Təsdiq et"):b("met","Müsahibəni keçdi")}`:"")+
+b("blocked",d.blocked?"Blokdan çıxar":"Blokla")+"</div>"}).join("")||"Hələ yoxdur.";
+},fail));
+});
+$("panel").addEventListener("click",e=>{const {c,i,k}=e.target.dataset;if(k)updateDoc(doc(db,c,i),{[k]:!data[c+i][k]}).catch(fail)});
+</script></body></html>

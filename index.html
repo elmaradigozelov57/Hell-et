@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Həll Et</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:30rem;margin:auto;padding:1rem;background:#eef4f2;color:#12302b}h1{color:#0f8a4b}input,select,button{font:inherit;width:100%;box-sizing:border-box;padding:.6rem;margin:.25rem 0;border:1px solid #cbdcd7;border-radius:.6rem;background:#fff;color:#12302b}button{background:#0f8a4b;color:#fff}.item{background:#fff;border-radius:.6rem;padding:.8rem;margin:.6rem 0;overflow-wrap:anywhere}</style></head><body>
+<h1>HƏLL ET</h1><p>Sınaq versiyası.</p>
+<select id="role"><option value="customers">Sifarişçi</option><option value="workers">Köməkçi</option></select>
+<div id="app">Yüklənir...</div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+const config={apiKey:"AIzaSyDvf_BFDdNQPPzbBYcKrEPbYNTDsGfRZaU",authDomain:"hell-et.firebaseapp.com",projectId:"hell-et",storageBucket:"hell-et.firebasestorage.app",messagingSenderId:"867886275613",appId:"1:867886275613:web:fbe2e8418308e4dc55baf4"};
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+const list=v=>Array.isArray(v)?v.join(", "):"";
+import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import {getFirestore,doc,setDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const app=initializeApp(config),db=getFirestore(app);
+const C=["Alış-veriş və hədiyyə","Sənəd, növbə, rəsmi işlər","Sürücü və maşın","Təmizlik və aşpaz","Təmir","Yaşlılara kömək","Onlayn işlər","Başqa"];
+const R=["Elektrik","Çilingir","Soyuducu","Paltaryuyan","Mebel","Televizor","Telefon","Digər"];
+const opts=a=>a.map(x=>`<option>${x}</option>`).join("");
+const fail=e=>$("app").textContent="Xəta: "+(e.code||e.message);
+let uid,stop;
+function show(){
+if(stop)stop();
+const col=$("role").value,ref=doc(db,col,uid),w=col==="workers";
+stop=onSnapshot(ref,s=>{
+if(s.exists()){const d=s.data();
+$("app").innerHTML=`<div class="item"><b>${esc(d.name)}</b><br>${esc(d.phone)}<br>${d.blocked?"Hesabınız bloklanıb.":!w?"Qeydiyyat tamamlandı. Sifariş bölməsi tezliklə əlavə olunacaq.":d.ok?"Təsdiqləndiniz!":"Müraciətiniz yoxlanılır."}</div>`;return}
+$("app").innerHTML=`<form id="f"><input name="name" required placeholder="Ad, soyad"><input name="phone" type="tel" required placeholder="Telefon"><input name="zone" required placeholder="Rayon">`+
+(w?`<p>Gördüyünüz işlər:</p><select name="cats" multiple required>${opts(C)}</select><p>Təmir edirsinizsə, növünü seçin:</p><select name="subs" multiple>${opts(R)}</select><input name="meet" required placeholder="Müsahibə üçün gün və saat">`:"")+`<button>Qeydiyyatdan keç</button></form>`;
+$("f").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),d=Object.fromEntries(f);d.blocked=false;
+if(w){d.ok=false;d.met=false;d.cats=f.getAll("cats");d.subs=f.getAll("subs")}
+try{await setDoc(ref,d)}catch(x){fail(x)}};
+},fail);
+}
+signInAnonymously(getAuth(app)).then(r=>{uid=r.user.uid;$("role").onchange=show;show()}).catch(fail);
+</script></body></html>
