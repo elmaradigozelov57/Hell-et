@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Həll Et</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:30rem;margin:auto;padding:1rem;background:#eef4f2;color:#12302b}h1{color:#0f8a4b}input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;padding:.6rem;margin:.25rem 0;border:1px solid #cbdcd7;border-radius:.6rem;background:#fff;color:#12302b}button{background:#0f8a4b;color:#fff}.item{background:#fff;border-radius:.6rem;padding:.8rem;margin:.6rem 0;overflow-wrap:anywhere}</style></head><body>
+<h1>HƏLL ET</h1><select id="role"><option value="customers">Sifarişçi</option><option value="workers">Köməkçi</option></select>
+<p id="msg"></p><div id="app">Yüklənir...</div><div id="list"></div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+const config={apiKey:"AIzaSyDvf_BFDdNQPPzbBYcKrEPbYNTDsGfRZaU",authDomain:"hell-et.firebaseapp.com",projectId:"hell-et",storageBucket:"hell-et.firebasestorage.app",messagingSenderId:"867886275613",appId:"1:867886275613:web:fbe2e8418308e4dc55baf4"};
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??"").replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
+const list=v=>Array.isArray(v)?v.join(", "):"";
+const ST={new:"Köməkçi gözləyir",taken:"Qəbul edildi",doing:"İcra olunur",done:"Tamamlandı",cancelled:"Ləğv edildi"};
+const card=(o,x="")=>`<div class="item"><b>${esc(o.text)}</b><br>${esc(o.cat)} ${esc(o.sub)}<br>${esc(o.zone)}, ${esc(o.when)}<br>${esc(o.pay)} AZN, ${esc(o.method)}<br>Status: ${ST[o.status]||""}${o.wname?"<br>Köməkçi: "+esc(o.wname):""}${x}</div>`;
+const call=p=>p?`<br><a href="tel:${esc(p)}">Zəng et: ${esc(p)}</a>`:"";
+import {getAuth,signInAnonymously} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import {getFirestore,doc,setDoc,getDoc,updateDoc,onSnapshot,collection,query,where,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const app=initializeApp(config),db=getFirestore(app);
+const C=["Alış-veriş və hədiyyə","Sənəd, növbə, rəsmi işlər","Sürücü və maşın","Təmizlik və aşpaz","Təmir","Yaşlılara kömək","Onlayn işlər","Başqa"];
+const R=["Elektrik","Çilingir","Soyuducu","Paltaryuyan","Mebel","Televizor","Telefon","Digər"];
+const opts=a=>a.map(x=>`<option>${x}</option>`).join("");
+const fail=e=>$("msg").textContent="Xəta: "+(e.code||e.message);
+let uid,me,w,stops=[],sub=[];
+const off=a=>{a.forEach(s=>s());a.length=0};
+function show(){
+off(stops);off(sub);$("msg").textContent="";$("list").innerHTML="";
+const col=$("role").value,ref=doc(db,col,uid);w=col==="workers";let mode;
+stops.push(onSnapshot(ref,s=>{
+me=s.data();
+const m=!s.exists()?"reg":me.blocked?"block":w&&!me.ok?"wait":"ok";
+if(m===mode)return;mode=m;off(sub);$("list").innerHTML="";
+if(m==="block")return $("app").textContent="Hesabınız bloklanıb.";
+if(m==="wait")return $("app").textContent="Müraciətiniz yoxlanılır.";
+if(m==="reg")return reg(ref);
+$("app").innerHTML=`<p><b>${esc(me.name)}</b></p>`;
+w?work():order();
+},fail));
+}
+function reg(ref){
+$("app").innerHTML=`<form id="f"><input name="name" required placeholder="Ad, soyad"><input name="phone" type="tel" required placeholder="Telefon"><input name="zone" required placeholder="Rayon">`+
+(w?`<p>Gördüyünüz işlər:</p><select name="cats" multiple required>${opts(C)}</select><p>Təmir edirsinizsə, növü:</p><select name="subs" multiple>${opts(R)}</select><input name="meet" required placeholder="Müsahibə üçün gün və saat">`:"")+`<button>Qeydiyyatdan keç</button></form>`;
+$("f").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),d=Object.fromEntries(f);d.blocked=false;
+if(w){d.ok=false;d.met=false;d.cats=f.getAll("cats");d.subs=f.getAll("subs")}
+try{await setDoc(ref,d)}catch(x){fail(x)}};
+}
+function order(){
+$("app").innerHTML+=`<form id="o"><select name="cat">${opts(C)}</select><select name="sub" hidden><option value="">Təmir növü</option>${opts(R)}</select><textarea name="text" required placeholder="Nə edilməlidir?"></textarea><input name="zone" required placeholder="Rayon"><input name="address" required placeholder="Dəqiq ünvan"><input name="when" required placeholder="Nə vaxt?"><input name="pay" type="number" min="1" required placeholder="Haqq (AZN)"><select name="method"><option>Nəğd</option><option>Kart</option></select><button>Sifarişi göndər</button></form>`;
+const f=$("o");f.cat.onchange=()=>f.sub.hidden=f.cat.value!=="Təmir";
+f.onsubmit=async e=>{e.preventDefault();const d=Object.fromEntries(new FormData(f)),address=d.address;delete d.address;
+if(d.cat!=="Təmir")d.sub="";
+const r=doc(collection(db,"orders")),b=writeBatch(db);
+b.set(r,{...d,pay:Number(d.pay),cid:uid,wid:"",wname:"",wphone:"",status:"new",date:new Date().toLocaleDateString("en-CA")});
+b.set(doc(db,"orders",r.id,"private","contact"),{address,phone:me.phone,name:me.name});
+try{await b.commit();f.reset();f.sub.hidden=true}catch(x){fail(x)}};
+sub.push(onSnapshot(query(collection(db,"orders"),where("cid","==",uid)),q=>{
+$("list").innerHTML="<h2>Sifarişlərim</h2>"+q.docs.map(s=>{const o=s.data();return card(o,call(o.wphone)+(["new","taken"].includes(o.status)?`<button data-i="${s.id}" data-s="cancelled">Ləğv et</button>`:""))}).join("")},fail));
+}
+function work(){
+$("app").innerHTML+=`<h2>Yeni sifarişlər</h2><div id="new"></div>`;
+const fits=o=>o.cid!==uid&&(o.cat==="Başqa"||(me.cats||[]).includes(o.cat))&&(!o.sub||o.sub==="Digər"||!(me.subs||[]).length||me.subs.includes(o.sub));
+sub.push(onSnapshot(query(collection(db,"orders"),where("status","==","new")),q=>{
+$("new").innerHTML=q.docs.filter(s=>fits(s.data())).map(s=>card(s.data(),`<button data-i="${s.id}" data-s="taken">Qəbul et</button>`)).join("")||"Hələ yoxdur."},fail));
+sub.push(onSnapshot(query(collection(db,"orders"),where("wid","==",uid)),async q=>{
+const h=await Promise.all(q.docs.map(async s=>{const o=s.data();let x="";
+if(o.status!=="cancelled"){const c=(await getDoc(doc(db,"orders",s.id,"private","contact"))).data()||{};x=`<br>${esc(c.name)}, ${esc(c.address)}`+call(c.phone)}
+if(o.status==="taken")x+=`<button data-i="${s.id}" data-s="doing">İşə başla</button>`;
+if(o.status==="doing")x+=`<button data-i="${s.id}" data-s="done">İşi bitir</button>`;
+return card(o,x)}));
+$("list").innerHTML="<h2>Mənim işlərim</h2>"+h.join("")},fail));
+}
+document.body.addEventListener("click",async e=>{const {i,s}=e.target.dataset;if(!s)return;
+const d={status:s};if(s==="taken")Object.assign(d,{wid:uid,wname:me.name,wphone:me.phone});
+try{await updateDoc(doc(db,"orders",i),d)}catch(x){fail(x)}});
+signInAnonymously(getAuth(app)).then(r=>{uid=r.user.uid;$("role").onchange=show;show()}).catch(e=>{$("app").textContent="";fail(e)});
+</script></body></html>
