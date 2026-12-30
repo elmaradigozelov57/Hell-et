@@ -4,7 +4,7 @@
 <h1>Rəhbər paneli</h1>
 <form id="login"><input id="mail" type="email" required placeholder="E-poçt"><input id="pass" type="password" required placeholder="Şifrə"><button>Daxil ol</button></form>
 <p id="msg"></p>
-<div id="panel" hidden><button id="out">Çıxış</button><div id="sum"></div><h2>Sifarişlər</h2><div id="orders"></div><h2>Köməkçilər</h2><div id="workers"></div><h2>Sifarişçilər</h2><div id="customers"></div></div>
+<div id="panel" hidden><button id="out">Çıxış</button><h2>Hesabat</h2><label>Başlanğıc<input type="date" id="from"></label><label>Son<input type="date" id="to"></label><select id="fcat"><option value="">Bütün xidmətlər</option></select><div id="sum"></div><h2>İmtinalar</h2><div id="reasons"></div><h2>Sifarişlər</h2><div id="orders"></div><h2>Köməkçilər</h2><div id="workers"></div><h2>Sifarişçilər</h2><div id="customers"></div></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 const config={apiKey:"AIzaSyDvf_BFDdNQPPzbBYcKrEPbYNTDsGfRZaU",authDomain:"hell-et.firebaseapp.com",projectId:"hell-et",storageBucket:"hell-et.firebasestorage.app",messagingSenderId:"867886275613",appId:"1:867886275613:web:fbe2e8418308e4dc55baf4"};
@@ -12,24 +12,31 @@ const $=id=>document.getElementById(id);
 const esc=v=>String(v??"").replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
 const list=v=>Array.isArray(v)?v.join(", "):"";
 const ST={new:"Köməkçi gözləyir",taken:"Qəbul edildi",doing:"İcra olunur",done:"Tamamlandı",cancelled:"Ləğv edildi"};
-const card=(o,x="")=>`<div class="item"><b>${esc(o.text)}</b><br>${esc(o.cat)} ${esc(o.sub)}<br>${esc(o.zone)}, ${esc(o.when)}<br>${esc(o.pay)} AZN, ${esc(o.method)}<br>Status: ${ST[o.status]||""}${o.wname?"<br>Köməkçi: "+esc(o.wname):""}${x}</div>`;
+const card=(o,x="")=>`<div class="item"><b>${esc(o.text)}</b>${o.img?`<img alt="" src="${esc(o.img)}" style="display:block;max-width:100%">`:""}<br>${esc(o.cat)} ${esc(o.sub)}<br>${esc(o.zone)}, ${esc(o.when)}<br>${esc(o.pay)} AZN, ${esc(o.method)}<br>Status: ${ST[o.status]||""}${o.wname?"<br>Köməkçi: "+esc(o.wname):""}${x}</div>`;
 const call=p=>p?`<br><a href="tel:${esc(p)}">Zəng et: ${esc(p)}</a>`:"";
 import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import {getFirestore,collection,doc,updateDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 const app=initializeApp(config,"admin"),auth=getAuth(app),db=getFirestore(app);
 const fail=e=>$("msg").textContent="Xəta: "+(e.code||e.message);
-let stops=[],data={};
+let stops=[],data={},all=[];
+const C=["Alış-veriş və hədiyyə","Sənəd, növbə, rəsmi işlər","Sürücü və maşın","Təmizlik və aşpaz","Təmir","Yaşlılara kömək","Onlayn işlər","Başqa"];
+$("fcat").innerHTML+=C.map(c=>`<option>${c}</option>`).join("");
+function report(){
+const f=$("from").value,t=$("to").value,c=$("fcat").value;
+const a=all.filter(o=>(!f||o.date>=f)&&(!t||o.date<=t)&&(!c||o.cat===c)),done=a.filter(o=>o.status==="done"),n=x=>a.filter(o=>o.status===x).length,sum=done.reduce((m,o)=>m+Number(o.pay),0);
+$("sum").innerHTML=`<div class="item">Sifariş: ${a.length}<br>Tamamlandı: ${done.length}<br>Davam edən: ${n("taken")+n("doing")}<br>Gözləyən: ${n("new")}<br>Ləğv: ${n("cancelled")}<br>Ümumi: ${sum.toFixed(2)} AZN<br>Bizim 10%: ${(sum*.1).toFixed(2)} AZN</div><div class="item">${C.map(k=>k+": "+a.filter(o=>o.cat===k).length).join("<br>")}</div>`;
+$("orders").innerHTML=a.map(o=>card(o)).join("")||"Hələ yoxdur.";
+}
+for(const id of ["from","to","fcat"])$(id).onchange=report;
 $("login").onsubmit=e=>{e.preventDefault();$("msg").textContent="";signInWithEmailAndPassword(auth,$("mail").value,$("pass").value).catch(fail)};
 $("out").onclick=()=>signOut(auth);
 onAuthStateChanged(auth,u=>{
 stops.forEach(s=>s());stops=[];
 $("login").hidden=!!u;$("panel").hidden=!u;
-for(const id of ["orders","workers","customers","sum"])$(id).innerHTML="";
+for(const id of ["orders","workers","customers","sum","reasons"])$(id).innerHTML="";
 if(!u)return;
-stops.push(onSnapshot(collection(db,"orders"),q=>{
-const a=q.docs.map(s=>s.data()),done=a.filter(o=>o.status==="done"),t=done.reduce((n,o)=>n+Number(o.pay),0);
-$("sum").innerHTML=`<div class="item">Sifariş: ${a.length}<br>Tamamlandı: ${done.length}<br>Ləğv: ${a.filter(o=>o.status==="cancelled").length}<br>Ümumi: ${t.toFixed(2)} AZN<br>Bizim 10%: ${(t*.1).toFixed(2)} AZN</div>`;
-$("orders").innerHTML=a.map(o=>card(o)).join("")||"Hələ yoxdur."},fail));
+stops.push(onSnapshot(collection(db,"orders"),q=>{all=q.docs.map(s=>s.data());report()},fail));
+stops.push(onSnapshot(collection(db,"reasons"),q=>{$("reasons").innerHTML=q.docs.map(s=>{const r=s.data();return `<div class="item"><b>${esc(r.name)}</b> ${esc(r.date)}<br>${r.kind==="cancel"?"Ləğv":r.kind==="quit"?"Qəbuldan sonra imtina":"İmtina"}: ${esc(r.why)}</div>`}).join("")||"Hələ yoxdur."},fail));
 for(const col of ["workers","customers"])stops.push(onSnapshot(collection(db,col),q=>{
 $(col).innerHTML=q.docs.map(s=>{const d=s.data();data[col+s.id]=d;
 const b=(k,t)=>`<button data-c="${col}" data-i="${esc(s.id)}" data-k="${k}">${t}</button>`;
