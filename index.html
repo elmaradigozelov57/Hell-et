@@ -1,7 +1,15 @@
 <!doctype html>
 <html lang="az"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Həll Et</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:30rem;margin:auto;padding:1rem;background:#eef4f2;color:#12302b}h1{color:#0f8a4b}input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;padding:.6rem;margin:.25rem 0;border:1px solid #cbdcd7;border-radius:.6rem;background:#fff;color:#12302b}button{background:#0f8a4b;color:#fff}.item{background:#fff;border-radius:.6rem;padding:.8rem;margin:.6rem 0;overflow-wrap:anywhere}</style></head><body>
-<h1>HƏLL ET</h1><select id="role"><option value="customers">Sifarişçi</option><option value="workers">Köməkçi</option></select>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:30rem;margin:auto;padding:1rem;background:#eef4f2;color:#12302b}h1{color:#0f8a4b}input,select,textarea,button{font:inherit;width:100%;box-sizing:border-box;padding:.6rem;margin:.25rem 0;border:1px solid #cbdcd7;border-radius:.6rem;background:#fff;color:#12302b}button{background:#0f8a4b;color:#fff}.item{background:#fff;border-radius:.6rem;padding:.8rem;margin:.6rem 0;overflow-wrap:anywhere}[hidden]{display:none!important}header{display:flex;justify-content:space-between;align-items:center}
+.logo{background:#0f8a4b;color:#fff;font:700 1.5rem/1.1 Arial,sans-serif;text-align:center;border-radius:1rem;padding:.8rem}
+#ava{width:3.2rem;height:3.2rem;border-radius:50%;padding:0;overflow:hidden}#ava img{width:100%;height:100%;object-fit:cover}
+nav{position:fixed;right:.5rem;top:5.5rem;width:50%;max-width:14rem;background:#fff;border:1px solid #cbdcd7;border-radius:.8rem;padding:.4rem;box-shadow:0 .5rem 1.5rem #0004;font-size:.85rem;z-index:5}
+.dark{background:#0f1d1a;color:#e6f2ee}.dark .item,.dark nav,.dark input,.dark select,.dark textarea{background:#182b27;color:#e6f2ee}
+</style></head><body>
+<header><div class="logo">HƏLL<br>ET</div><button id="ava" aria-label="Profil">👤</button></header>
+<nav id="menu" hidden><select id="role"><option value="customers">Sifarişçi</option><option value="workers">Köməkçi</option></select>
+<div id="more" hidden><button data-p="profile">Profil</button><button data-p="settings">Parametrlər</button><button data-p="faq">İnformasiya (FAQ)</button></div></nav>
+<div id="page" hidden></div>
 <p id="msg"></p><div id="app">Yüklənir...</div><div id="list"></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
@@ -22,10 +30,12 @@ const fail=e=>$("msg").textContent="Xəta: "+(e.code||e.message);
 let uid,me,w,stops=[],sub=[];
 const off=a=>{a.forEach(s=>s());a.length=0};
 function show(){
+closePage();
 off(stops);off(sub);$("msg").textContent="";$("list").innerHTML="";
 const col=$("role").value,ref=doc(db,col,uid);w=col==="workers";let mode;
 stops.push(onSnapshot(ref,s=>{
 me=s.data();
+$("more").hidden=!me;$("ava").innerHTML=me?(me.pic?`<img alt="" src="${esc(me.pic)}">`:esc(String(me.name||"?")[0])):"👤";
 const m=!s.exists()?"reg":me.blocked?"block":w&&!me.ok?"wait":"ok";
 if(m===mode)return;mode=m;off(sub);$("list").innerHTML="";
 if(m==="block")return $("app").textContent="Hesabınız bloklanıb.";
@@ -67,6 +77,26 @@ if(o.status==="doing")x+=`<button data-i="${s.id}" data-s="done">İşi bitir</bu
 return card(o,x)}));
 $("list").innerHTML="<h2>Mənim işlərim</h2>"+h.join("")},fail));
 }
+function closePage(){$("page").hidden=true;$("app").hidden=$("list").hidden=false}
+const sel=(a,v)=>a.map(x=>`<option${(v||[]).includes(x)?" selected":""}>${x}</option>`).join("");
+function page(p){
+$("menu").hidden=true;$("app").hidden=$("list").hidden=true;$("page").hidden=false;
+let h="";
+if(p==="profile")h=`<h2>Profil</h2><p>${esc(me.name)}<br>${esc(me.phone)}</p><form id="pf"><label>Profil şəkli<input type="file" name="photo" accept="image/*"></label>`+(w?`<label>Rayon<input name="zone" required value="${esc(me.zone)}"></label><p>Xidmətlər</p><select name="cats" multiple required>${sel(C,me.cats)}</select><p>Təmir növləri</p><select name="subs" multiple>${sel(R,me.subs)}</select>`:"")+`<button>Yadda saxla</button></form>`;
+if(p==="settings")h=`<h2>Parametrlər</h2><button id="theme">Açıq / qaranlıq rejim</button>`;
+if(p==="faq")h=`<h2>İnformasiya</h2>`+[["Sifarişi necə verim?","Menyuda Sifarişçi seçib formanı doldurun."],["Köməkçi necə olum?","Köməkçi seçib qeydiyyatdan keçin. Təsdiqdən sonra sifarişləri görəcəksiniz."],["Xidmət haqqı nə qədərdir?","Sifariş haqqının 10 faizi."]].map(q=>`<details class="item"><summary>${q[0]}</summary>${q[1]}</details>`).join("");
+$("page").innerHTML=h+`<button id="back">Geri</button>`;
+$("back").onclick=closePage;
+if(p==="settings")$("theme").onclick=()=>{const d=document.body.classList.toggle("dark");try{localStorage.setItem("dark",d?"1":"")}catch(e){}};
+if(p==="profile")$("pf").onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),d={},img=f.get("photo");
+try{if(img&&img.size){const b=await createImageBitmap(img),n=Math.min(b.width,b.height),c=document.createElement("canvas");c.width=c.height=160;c.getContext("2d").drawImage(b,(b.width-n)/2,(b.height-n)/2,n,n,0,0,160,160);d.pic=c.toDataURL("image/jpeg",.7)}
+if(w){d.zone=f.get("zone");d.cats=f.getAll("cats");d.subs=f.getAll("subs")}
+if(Object.keys(d).length)await updateDoc(doc(db,$("role").value,uid),d);show()}catch(x){fail(x)}};
+}
+$("ava").onclick=()=>$("menu").hidden=!$("menu").hidden;
+$("menu").onclick=e=>{const p=e.target.dataset.p;if(p)page(p)};
+$("menu").onchange=()=>$("menu").hidden=true;
+try{if(localStorage.getItem("dark"))document.body.classList.add("dark")}catch(e){}
 document.body.addEventListener("click",async e=>{const {i,s}=e.target.dataset;if(!s)return;
 const d={status:s};if(s==="taken")Object.assign(d,{wid:uid,wname:me.name,wphone:me.phone});
 try{await updateDoc(doc(db,"orders",i),d)}catch(x){fail(x)}});
